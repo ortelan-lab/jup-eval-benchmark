@@ -16,7 +16,7 @@ USD = 1_000_000
 DENY = re.compile(
     r"openai|anthropic|claude|opus|fable|gpt|astra|gemini|google|kimi|moonshot|"
     r"deepseek|glm|fireworks|zhipu|qwen|alibaba|mistral|llama|openrouter|"
-    r"vercel|tavily|azure|grok|xai|\b(?:router|meta|o[134]|k[23])\b", re.I)
+    r"vercel|firecrawl|tavily|azure|grok|xai|\b(?:router|meta|o[134]|k[23])\b", re.I)
 SECRETS = ("PRAUS_BENCH_URL", "PRAUS_BENCH_KEY", "PRAUS_BENCH_BYPASS",
            "WAVE1_JUDGE_KEY", "WAVE1_SEARCH_KEY")
 

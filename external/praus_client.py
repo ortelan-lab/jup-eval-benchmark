@@ -32,7 +32,7 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def post(url, headers, body):
+def post(url, headers, body, *, with_status=False):
     require(len(body) <= LIMIT, "body too large")
     target = urlsplit(url)
     require(target.scheme == "https" or (target.scheme == "http" and target.hostname == "127.0.0.1"))
@@ -46,6 +46,13 @@ def post(url, headers, body):
         with response:
             raw = response.read(16_000_001)
             require(len(raw) <= 16_000_000)
+            if with_status:
+                # A missing API version may return HTML. Only trust the HTTP status.
+                try:
+                    data = json.loads(raw)
+                except ValueError:
+                    data = {}
+                return response.status, data if isinstance(data, dict) else {}
             if response.status in (401, 403):
                 # Authentication failures may return an HTML error page.
                 try:

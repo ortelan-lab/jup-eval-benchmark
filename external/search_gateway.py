@@ -7,8 +7,8 @@ import uuid
 from datetime import date
 from urllib.parse import unquote, urlsplit
 
-from .common import SECRETS, append, digest, encode, require, scrub, stamp
-from .praus_client import post
+from .common import SECRETS, append, digest, require, scrub, stamp
+from .firecrawl import adapter
 
 LAST_DAY = date(2026, 3, 1)  # Finance Agent v2 MAX_END_DATE
 SEC = {"sec.gov", "www.sec.gov"}
@@ -77,7 +77,7 @@ def prepare(name, args, cutoff, domains):
     end = min(day(cutoff), LAST_DAY, day(args.get("end_date", cutoff)))
     require(start <= end)
     if "page" in args:
-        require(type(args["page"]) is int and args["page"] > 0)
+        require(type(args["page"]) is int and args["page"] == 1)  # No search offset.
     for key, maximum in (("number_of_results", 20), ("top_n_results", 100)):
         if key in args:
             require(type(args[key]) is int and 1 <= args[key] <= maximum)
@@ -132,13 +132,6 @@ def search(cfg, name, args, cutoff, request, audit):
     return clean[:limit], []
 
 
-def adapter(url, payload):
-    """One date/domain-aware search API request. Never follow or fetch result links."""
-    key = os.environ["WAVE1_SEARCH_KEY"]
-    require(key.strip() and urlsplit(url).scheme == "https")
-    return post(url, {"Authorization": "Bearer " + key}, encode(payload).encode())
-
-
 def execute(job, slot, item, name, args):
     """Journal the intent before dispatch, and join all attempts by event ID."""
     cfg = job.data["mock_search"] if job.dry else job.cfg["search"]
@@ -168,6 +161,8 @@ def execute(job, slot, item, name, args):
 
     def receipt(attempt):
         row["attempts"] += 1
+        if attempt.get("estimated"):
+            row["estimated"] = True
         if attempt["cost_micro_usd"] is None:
             row["held_micro_usd"] += attempt["reserve"]
         else:
@@ -183,10 +178,29 @@ def execute(job, slot, item, name, args):
                    prompt_tokens=0, cached_tokens=0, completion_tokens=0, seconds=0, utc=stamp()))
             return cfg["results"][name]
 
-        def send():
-            audit(cfg["url"], "dispatch")
-            return adapter(cfg["url"], dict(payload, event=event))
-        result = job.meter.call(slot, "search", send, event, observe=receipt)
+        def attempt(url):
+            discarded = []
+
+            def send():
+                audit(url, "dispatch")
+                response = adapter(url, payload, cfg["unit_cost_usd"])
+                discarded.extend(response["results"])
+                return response
+
+            try:
+                result = job.meter.call(slot, "search", send, event, observe=receipt)
+                if not result.get("fallback"):
+                    discarded.clear()  # The policy loop will audit these.
+                return result
+            finally:
+                # Also journal hits discarded by fallback, billing or HTTP failure.
+                for hit in discarded:
+                    link = hit.get("url")
+                    audit(link if isinstance(link, str) else "", "blocked")
+
+        result = attempt(cfg["url"])
+        if result.get("fallback"):
+            result = attempt(result["fallback"])
         return result["results"]
 
     try:

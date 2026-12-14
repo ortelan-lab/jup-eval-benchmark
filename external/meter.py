@@ -103,7 +103,12 @@ class Meter:
                         receipt.update(status="released", cost_micro_usd=0, cost_usd=0)
                         raise Stop(self.stop_reason)
                     result = send()
-                    fatal = ("server cap" if result.get("_budget") else
+                    if actor == "search":
+                        for field in ("api_version", "http_status", "credits", "estimated"):
+                            if field in result:
+                                receipt[field] = result[field]
+                    fatal = ("search cap" if result.get("_search_cap") else
+                             "server cap" if result.get("_budget") else
                              "grant rejected" if result.get("_grant") else
                              "server ledger failure" if result.get("_ledger") else None)
                     if fatal:

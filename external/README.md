@@ -129,7 +129,7 @@ snapshots taken at the end of each run.
 | `PRAUS_BENCH_BYPASS` | Value for `x-vercel-protection-bypass`. |
 | `PRAUS_BENCH_GATE` | Deployment source commit, set by Ortelan COO only after the deployment gate passes. |
 | `WAVE1_JUDGE_KEY` | Bearer credential for the configured judge gateway. Required before starting either judged suite. |
-| `WAVE1_SEARCH_KEY` | Bearer credential read by the Finance search adapter. Unused by dry runs. |
+| `WAVE1_SEARCH_KEY` | Firecrawl bearer credential for Finance search. Unused by dry runs. |
 | `PATH` | Local binary lookup for Docker. Install ImageMagick 7 in a standard system binary directory for oversized images. |
 
 Do not put secrets in CLI arguments, config files, logs, URLs or commits.
@@ -202,34 +202,61 @@ OfficeQA additionally needs `--wave1b` when planning. GDP.pdf remains closed.
   input tokens) and `max_tokens` (at most 32768). The endpoint must enforce
   these bounds and support structured responses. Pin an immutable model
   revision. Confirm the service returns prompt, cached and completion usage.
-* **TODO** select the live search provider and verify its per-call ceiling.
-  The local gateway uses `search.url` (full HTTPS API endpoint), `search.domains`
-  (exact approved hostnames for public filings and news) and `search.reserve`
-  (maximum integer micro-USD per attempt). These values are frozen in the
-  private configuration. No provider, key or price defaults are supplied.
+* For Finance, copy [the config template](config/frontier-finance.json) to
+  the ignored `private/` directory. Fill in the grant, route, system, step
+  reserve and judge settings there. Pass the judge rates with `--rates`.
+  Review the search price and exact hosts before freezing the plan.
 
 ### Frontier Finance search
 
-`external/search_gateway.py` runs inside the harness. There is no listening
-service. Only `adapter(url, payload)` touches the provider. It sends a bearer-
-authenticated JSON POST through the no-redirect client. Keep provider-specific
-translation inside that function. The request contains a stable `event` for
-transport retries, `tool`, validated `arguments` and `allowed_domains`.
-The response contains a nonnegative integer `cost_micro_usd` and a `results`
-array. Each result needs an HTTPS `url`, an ISO publication `date`, `text`
-and a boolean `contaminated` flag. An optional `title` is also screened.
+The local gateway in `external/search_gateway.py` uses
+[`external/firecrawl.py`](firecrawl.py) for the HTTP adapter. It reads
+`WAVE1_SEARCH_KEY` at dispatch and sends bearer-authenticated POSTs to
+`https://api.firecrawl.dev/v2/search`. Redirects are disabled. Only HTTP
+404, 405, 410 or 501 can select `/v1/search` for the same query. That
+dispatch requires its own reservation and receipt. An empty or filtered
+result never triggers a second search. HTTP 402 stops the run for search
+budget exhaustion. HTTP 401 and 403 stop it for authorization failure.
 
-Use an indexed search provider that supports date and domain filters and
-exposes every result URL. Verify how it dates documents and enforces these
-filters before authorizing live calls. The module cannot audit an upstream
-provider's internal crawling. It never fetches result links. Only approved
-filings and news hosts can pass. EDGAR is further restricted to `sec.gov` and
-`www.sec.gov` within that list. Site/date operators in query text, unknown
-arguments, invalid ranges and known leak queries are blocked before billing.
-The gateway checks both date bounds again on returned documents and rejects
-undated hits. A blocked candidate is never given to the agent. Suspect text
-or an unverified contamination flag on an otherwise eligible hit ends the
-case at zero. The content checks are conservative heuristics.
+The template allows exact hosts for SEC filings, Reuters, AP and three
+press-release wires. Each request includes the bounded date window in
+`tbs`. V2 also sends `includeDomains` and searches web and news for
+`web_search`. V1 uses site operators generated from the approved list.
+The harness never requests scraping or follows links. The EDGAR tool
+uses SEC-only web search with CIKs and form types as quoted search terms.
+This cannot guarantee native EDGAR metadata filtering. Only the first
+page is available. Later pages are blocked before billing.
+
+Both versions pass through the same local checks. The gateway checks
+the exact host and both inclusive date bounds on each result. It accepts
+explicit publication dates (ISO dates or timestamps, or dates like
+`Jan 2, 2025`). It rejects missing, relative and invalid dates, even if
+the provider applied a date filter. Web hits often omit dates, so SEC
+searches may return no usable results. The gateway never guesses a date
+from a snippet. Site/date operators from the agent, unknown arguments,
+invalid ranges and known leak queries are blocked before dispatch.
+Eligible titles and snippets still pass through the contamination screen.
+A suspect hit ends the item at zero. Only URL, date and snippet are
+returned. These content checks are conservative heuristics.
+
+#### Search price and reserve
+
+Firecrawl [charges two credits per ten search results](https://docs.firecrawl.dev/features/search),
+rounded up. `search.unit_cost_usd` is the USD price of one such two-credit
+request unit. The template uses **$0.01** from the published
+[Hobby add-on rate](https://docs.firecrawl.dev/billing) of $5 per 1,000
+credits. Confirm the account rate before planning. The plan pins the
+unit price and `search.reserve` in integer micro-USD per HTTP attempt.
+The example reserves 100,000 micro-USD ($0.10) for up to 100 filing
+results. Web and news each allow at most 20. Increase the reserve if
+necessary when changing the price. Validation requires at least ten units.
+
+When present, `creditsUsed` determines the charge at the frozen unit rate,
+rounded up to a micro-dollar. Without it, successful calls use the raw
+result count before filtering, at least one unit, with `estimated` set
+on the receipt. A missing route without a reported charge is estimated
+at zero. Other unpriced failures retain the full reservation. Receipts
+include API version, HTTP status and credits when a response arrives.
 
 The ignored `private/<run_id>/queries.jsonl` records scrubbed query text
 before dispatch. Join by `event` to the public `queries.jsonl` for the query

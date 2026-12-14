@@ -326,7 +326,7 @@ class Job:
             stage = "complete"
         failed = self.state["failures"]
         deviations = ("scripted answers and local test grades, no tools or billing" if self.dry else
-                      "single rubric judge and restricted search" if self.mod is finance else
+                      "single rubric judge, search snippets only, SEC site search for filings" if self.mod is finance else
                       "local Python enabled" if self.mod is chartography else "none")
         if self.dry and self.mod is finance:
             deviations = "scripted answers, mocked search and local test grades, no billing"

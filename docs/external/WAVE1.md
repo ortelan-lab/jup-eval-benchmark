@@ -83,10 +83,15 @@ Each directory under [the index](../../results/wave1/INDEX.md) keeps the frozen
 plan, per-case answers and grades, request receipts, summary, deviations and
 Finance query and URL audits where applicable. The [local search gateway](../../external/README.md#frontier-finance-search)
 checks each request before billing and each returned result before disclosure.
+Firecrawl supplies search snippets only. The gateway rejects undated,
+out-of-window and off-list hits. The EDGAR schema uses SEC site search
+with a single page of results. The plan pins the price per two-credit
+search unit and the worst-case reservation. Each API version has its own
+receipt if a missing v2 route requires a v1 fallback.
 Public query hashes link to private text by event ID. Search charges are already
 included in the run totals. Sample slots map to the order and seeds in
 the plan. The first completed answer is final. No retry for malformed output,
-HTTP errors, refusal or low scores. There is at most one logged transport retry
+other HTTP errors, refusal or low scores. There is at most one logged transport retry
 with the same logical event and a fresh reservation. Uncertain charges remain held.
 
 Run up to eight slots concurrently with `run --concurrency N` (default 1).

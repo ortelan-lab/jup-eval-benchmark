@@ -6,7 +6,7 @@ from datetime import date
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from . import chartography, frontier_finance, gdp_pdf, officeqa, zerobench
+from . import chartography, firecrawl, frontier_finance, gdp_pdf, officeqa, zerobench
 from .common import SYSTEM, digest, file_hash, integer, require, stamp
 from .control import CONSECUTIVE, MAJORITY, WINDOW
 from .ledger import ACTIVE, CAPS, GLOBAL, SERVER
@@ -65,8 +65,7 @@ def config_checks(cfg, bench):
         require(rates[0] > 0 and rates[2] > 0)
     if bench == "frontier-finance":
         search = cfg["search"]
-        endpoint(search["url"])
-        integer(search["reserve"], 1)
+        firecrawl.validate(search)
         sites = search["domains"]
         require(isinstance(sites, list) and sites)
         require(all(isinstance(h, str) and frontier_finance.allowed("https://" + h + "/", [h])
@@ -143,6 +142,7 @@ def make(bench, run_id, cfg, bundle=None, created=None, cap=None):
             plan["judge_reserve"] = reserve(cfg, "judge")
             plan["judge_sha256"] = digest(cfg["judge"])
         if mod is frontier_finance:
+            plan["search_unit_cost_usd"] = cfg["search"]["unit_cost_usd"]
             plan["search_reserve"] = reserve(cfg, "search")
     if mod is zerobench:
         plan["canary"] = mod.CANARY
