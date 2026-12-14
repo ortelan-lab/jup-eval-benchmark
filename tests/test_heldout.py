@@ -48,6 +48,8 @@ class HeldOutTests(unittest.TestCase):
             bank.commit('unit-round', '2999-01-01T00:00:00Z', out)
             cases, salt = bank.verified_bank(read_json(out))
             self.assertEqual(cases, [self.case])
+            if os.name == 'posix':
+                self.assertEqual((directory / 'salt').stat().st_mode & 0o077, 0)
             self.assertNotIn(self.case['turns'][0], out.read_text())
             self.assertNotIn(salt, out.read_text())
             (directory / 'cases.json').write_text(json.dumps([dict(self.case, title='changed')]))

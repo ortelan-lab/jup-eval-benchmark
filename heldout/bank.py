@@ -101,7 +101,7 @@ def commit(round_id, reveal_after, out):
     require(not Path(out).exists(), 'output exists')
     salt = secrets.token_hex(32)
     result = manifest(cases, salt, round_id, reveal_after)
-    with (store() / 'salt').open('x', opener=lambda p, flags: os.open(p, flags, 0o600)) as f:
+    with open(store() / 'salt', 'x', opener=lambda p, flags: os.open(p, flags, 0o600)) as f:
         f.write(salt)
     save(out, result)
 
