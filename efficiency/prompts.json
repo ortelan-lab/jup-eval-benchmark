@@ -1,0 +1,52 @@
+[
+  {
+    "id": "FIX-E-1",
+    "fixture": true,
+    "prompt": "Placeholder 1. Repeat the word apple."
+  },
+  {
+    "id": "FIX-E-2",
+    "fixture": true,
+    "prompt": "Placeholder 2. Repeat the word blue."
+  },
+  {
+    "id": "FIX-E-3",
+    "fixture": true,
+    "prompt": "Placeholder 3. Repeat the word cat."
+  },
+  {
+    "id": "FIX-E-4",
+    "fixture": true,
+    "prompt": "Placeholder 4. Repeat the word desk."
+  },
+  {
+    "id": "FIX-E-5",
+    "fixture": true,
+    "prompt": "Placeholder 5. Repeat the word earth."
+  },
+  {
+    "id": "FIX-E-6",
+    "fixture": true,
+    "prompt": "Placeholder 6. Repeat the word flag."
+  },
+  {
+    "id": "FIX-E-7",
+    "fixture": true,
+    "prompt": "Placeholder 7. Repeat the word gold."
+  },
+  {
+    "id": "FIX-E-8",
+    "fixture": true,
+    "prompt": "Placeholder 8. Repeat the word hill."
+  },
+  {
+    "id": "FIX-E-9",
+    "fixture": true,
+    "prompt": "Placeholder 9. Repeat the word ice."
+  },
+  {
+    "id": "FIX-E-10",
+    "fixture": true,
+    "prompt": "Placeholder 10. Repeat the word jar."
+  }
+]
