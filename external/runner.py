@@ -5,7 +5,7 @@ import uuid
 from collections import defaultdict
 from statistics import mean
 
-from . import chartography, frontier_finance as finance, officeqa, zerobench
+from . import chartography, frontier_finance as finance, officeqa, search_gateway, zerobench
 from .common import (PRIVATE, SYSTEM, WAVE, append, check_public, digest,
                      file_hash, records, require, save, scrub, stamp)
 from .ledger import Stop, locked
@@ -65,7 +65,8 @@ class Job:
                      f'# Judge for {run_id}\n\n{j["model"]} · {j["price_source"]}\n\n'
                      f'USD per million input, cached and output tokens — {cfg["rates"]}', private=True)
             save(directory / "plan.json", plan)
-            for name in ["answers", "grades", "receipts"] + (["urls"] if bench == "frontier-finance" else []):
+            audits = ["urls", "queries"] if bench == "frontier-finance" else []
+            for name in ["answers", "grades", "receipts"] + audits:
                 (directory / (name + ".jsonl")).touch()
         job = cls(directory, private)
         job.publish()
@@ -91,6 +92,9 @@ class Job:
 
     def answer(self, slot, item, sample):
         if self.dry:
+            if self.mod is finance:
+                for call in item["calls"]:
+                    search_gateway.execute(self, slot, item, call["tool"], call["arguments"])
             return item["responses"][sample]
         tools = Tools(self, slot, item)
         text = item["question"] + getattr(self.mod, "SUFFIX", "")
@@ -224,6 +228,8 @@ class Job:
         deviations = ("scripted answers and local test grades, no tools or billing" if self.dry else
                       "single rubric judge and restricted search" if self.mod is finance else
                       "local Python enabled" if self.mod is chartography else "none")
+        if self.dry and self.mod is finance:
+            deviations = "scripted answers, mocked search and local test grades, no billing"
         if any(a["answer"] != scrub(a["answer"]) for a in answers):
             raise ValueError("unsafe public answer")
         result = dict(system=SYSTEM, state=stage, dry_run=self.dry, plan_sha256=p["sha256"],
@@ -232,6 +238,10 @@ class Job:
                       zeroed=[a["slot"] for a in answers if a["status"] != "completed"],
                       cost_micro_usd=sum(r["cost_micro_usd"] or 0 for r in receipts),
                       held_micro_usd=sum(r["reserve"] for r in receipts if r["cost_micro_usd"] is None))
+        if self.mod is finance:
+            queries = records(self.dir / "queries.jsonl")
+            result["search"] = {status: sum(q["status"] == status for q in queries)
+                                for status in ("complete", "blocked", "contaminated", "failed")}
         save(self.dir / "scores.json", result)
         desc = "Synthetic fixture only. Ineligible for comparisons." if self.dry else "Self-reported."
         save(self.dir / "README.md", f'# Praus — {p["benchmark"]} / {p["run_id"]}\n\n{desc}\n\n'

@@ -45,7 +45,7 @@ and ignored private directory securely, separately from public artifacts.
 | `PRAUS_BENCH_BYPASS` | Value for `x-vercel-protection-bypass`. |
 | `PRAUS_BENCH_GATE` | Deployment source commit, set by Ortelan COO only after the deployment gate passes. |
 | `WAVE1_JUDGE_KEY` | Bearer credential for the configured judge gateway. Required before starting either judged suite. |
-| `WAVE1_SEARCH_KEY` | Bearer credential for the reviewed Finance Agent v2 search gateway only. |
+| `WAVE1_SEARCH_KEY` | Bearer credential read by the Finance search adapter. Unused by dry runs. |
 | `PATH` | Local binary lookup for Docker. Install ImageMagick 7 in a standard system binary directory for oversized images. |
 
 Do not put secrets in CLI arguments, config files, logs, URLs or commits.
@@ -114,18 +114,49 @@ OfficeQA additionally needs `--wave1b` when planning. GDP.pdf remains closed.
   input tokens) and `max_tokens` (at most 32768). The endpoint must enforce
   these bounds and support structured responses. Pin an immutable model
   revision. Confirm the service returns prompt, cached and completion usage.
-* **TODO** choose and verify the Finance search API. `search` has a full
-  HTTPS `url`, explicit `domains` of approved public filings/news hosts and
-  `reserve` in micro-USD. The required gateway contract is a JSON POST with
-  `event`, `tool`, `arguments` and `allowed_domains`. It must run only the
-  pinned official searches, enforce the time and source restrictions before
-  fetching, reject redirects, and return `cost_micro_usd` and `results` with
-  `url`, ISO `date`, `text` and a verified `contaminated` boolean per result.
-  Require complete URL accounting. This harness only contacts that endpoint,
-  audits its URL and returned candidates, and never follows arbitrary links.
-  A raw unfiltered search API is incompatible. Confirm the gateway exposes
-  all upstream fetches, blocks benchmark content and makes no additional
-  unmetered calls before enabling Finance.
+* **TODO** select the live search provider and verify its per-call ceiling.
+  The local gateway uses `search.url` (full HTTPS API endpoint), `search.domains`
+  (exact approved hostnames for public filings and news) and `search.reserve`
+  (maximum integer micro-USD per attempt). These values are frozen in the
+  private configuration. No provider, key or price defaults are supplied.
+
+### Frontier Finance search
+
+`external/search_gateway.py` runs inside the harness. There is no listening
+service. Only `adapter(url, payload)` touches the provider. It sends a bearer-
+authenticated JSON POST through the no-redirect client. Keep provider-specific
+translation inside that function. The request contains a stable `event` for
+transport retries, `tool`, validated `arguments` and `allowed_domains`.
+The response contains a nonnegative integer `cost_micro_usd` and a `results`
+array. Each result needs an HTTPS `url`, an ISO publication `date`, `text`
+and a boolean `contaminated` flag. An optional `title` is also screened.
+
+Use an indexed search provider that supports date and domain filters and
+exposes every result URL. Verify how it dates documents and enforces these
+filters before authorizing live calls. The module cannot audit an upstream
+provider's internal crawling. It never fetches result links. Only approved
+filings and news hosts can pass. EDGAR is further restricted to `sec.gov` and
+`www.sec.gov` within that list. Site/date operators in query text, unknown
+arguments, invalid ranges and known leak queries are blocked before billing.
+The gateway checks both date bounds again on returned documents and rejects
+undated hits. A blocked candidate is never given to the agent. Suspect text
+or an unverified contamination flag on an otherwise eligible hit ends the
+case at zero. The content checks are conservative heuristics.
+
+The ignored `private/<run_id>/queries.jsonl` records scrubbed query text
+before dispatch. Join by `event` to the public `queries.jsonl` for the query
+hash, question cutoff, effective dates, outcome, attempts, costs and holds.
+`urls.jsonl` logs endpoint requests and every candidate, stripping credentials,
+query strings and fragments. `receipts.jsonl` gives per-attempt charges.
+A blocked query costs zero. An unknown charge leaves the total null and
+reports the known subtotal and outstanding hold separately. Never add query
+totals to receipts a second time.
+
+For a $0 gateway check, run the offline workflow above with
+`plan --dry-run --benchmark frontier-finance --run-id <fresh-id>` and the
+corresponding plan path. The fixture exercises both tools, a pre-dispatch
+block, a late result, a forbidden path and an off-list source. The two mock
+receipts do not reserve funds or contact an API.
 
 ### Local bundle JSON
 

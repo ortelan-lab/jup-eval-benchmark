@@ -31,7 +31,7 @@ def usage(result, actor, cfg):
         require(cached is not None or cfg["rates"][0] == cfg["rates"][1], "missing cache usage")
         cost = price([prompt - (cached or 0), cached or 0, completion], cfg["rates"])
     else:
-        cost = integer(result["cost_micro_usd"])
+        cost = integer(result.get("cost_micro_usd"))
     return dict(prompt_tokens=prompt, cached_tokens=cached, completion_tokens=completion,
                 cost_micro_usd=cost, cost_usd=cost / USD)
 
@@ -42,7 +42,7 @@ class Meter:
         self.path = directory / "receipts.jsonl"
         self.private, self.plan, self.cfg = private, plan, cfg
 
-    def call(self, slot, actor, send, event):
+    def call(self, slot, actor, send, event, observe=None):
         amount = reserve(self.cfg, actor)
         for attempt in range(2):
             with throttle(self.private):
@@ -69,6 +69,8 @@ class Meter:
                     raise
                 finally:
                     append(self.path, dict(receipt, seconds=time.monotonic() - started))
+                    if observe is not None:
+                        observe(receipt)
                 self.ledger.settle(key, receipt["cost_micro_usd"])
                 if result.get("_budget"):
                     raise Stop("server cap")

@@ -3,11 +3,10 @@ import os
 import shutil
 import subprocess
 import tempfile
-import uuid
 from pathlib import Path
 
-from . import frontier_finance as finance, officeqa
-from .common import append, digest, encode, require, scrub, stamp
+from . import frontier_finance as finance, officeqa, search_gateway
+from .common import encode, require
 from .plan import asset
 from .praus_client import image_part, post
 
@@ -62,23 +61,10 @@ class Tools:
 
     def execute(self, name, args):
         job = self.job
+        if job.mod is finance:
+            return search_gateway.execute(job, self.slot, self.item, name, args)
         spec = next(s["function"]["parameters"] for s in self.schemas if s["function"]["name"] == name)
         require(set(spec["required"]) <= args.keys() <= spec["properties"].keys())
-        if job.mod is finance:
-            cfg = job.cfg["search"]
-            def request(payload):
-                event = uuid.uuid4().hex
-                def send():
-                    return gateway(cfg["url"], "WAVE1_SEARCH_KEY", dict(payload, event=event))
-                return job.meter.call(self.slot, "search", send, event)["results"]
-
-            def audit(url, status):
-                from urllib.parse import urlsplit
-                parsed = urlsplit(url)
-                public = (parsed.scheme + "://" + (parsed.hostname or "") + parsed.path)
-                append(job.dir / "urls.jsonl", dict(slot=self.slot, utc=stamp(), url=scrub(public),
-                                                    sha256=digest(url), status=status))
-            return finance.search(cfg, name, args, self.item["date"], request, audit)
         if job.mod is officeqa:
             return officeqa.retrieve(job.data["pages"], name, args, self.image)
         return sandbox(job.cfg["sandbox"], self.paths, args["code"]), []

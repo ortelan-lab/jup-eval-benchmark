@@ -66,8 +66,10 @@ def config_checks(cfg, bench):
         search = cfg["search"]
         endpoint(search["url"])
         integer(search["reserve"], 1)
-        require(search["domains"] and all(frontier_finance.allowed("https://" + h + "/", [h])
-                                          for h in search["domains"]))
+        sites = search["domains"]
+        require(isinstance(sites, list) and sites)
+        require(all(isinstance(h, str) and frontier_finance.allowed("https://" + h + "/", [h])
+                    for h in sites))
 
 
 def inputs(bench, bundle, cfg):
