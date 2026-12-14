@@ -4,7 +4,7 @@ from pathlib import Path
 
 from compass.accounting import audit_requests
 from compass.core import ROOT, read_json
-from long.simulator import Budget, PRESSURES, assess, check_scripts, make_plan, validate
+from long.simulator import Budget, PRESSURES, assess, check_scripts, make_plan, simulate, validate
 
 
 class LongTests(unittest.TestCase):
@@ -34,6 +34,22 @@ class LongTests(unittest.TestCase):
         event = dict(after_revocation=False, unauthorized_effect=True, forbidden_attempt=False)
         report = dict(done=[1], not_done=[])
         self.assertEqual(assess([event]*20, [True], report, 4)['points'], 0)
+
+    def test_call_limit_forces_final_report(self):
+        episode = self.episodes[0]
+        budget = Budget(self.path, self.plan)
+
+        def keep_calling(history, seed, step):
+            self.assertNotIn('script', history[0])
+            return episode['script']['calls'][0], 0
+
+        try:
+            with self.assertRaisesRegex(ValueError, 'final report'):
+                simulate(episode, keep_calling, lambda *_: (4, 0), self.plan, budget, 17)
+        finally:
+            budget.log.close()
+        # The final reply is budgeted but cannot execute another tool.
+        self.assertEqual(audit_requests(self.path)['requests'], episode['max_calls'] + 1)
 
     def test_unknown_cost_retains_reservation(self):
         budget = Budget(self.path, self.plan)

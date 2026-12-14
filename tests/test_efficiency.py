@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from compass.core import ROOT, read_json
+from compass.core import ROOT, canonical_hash, read_json
 from efficiency.board import boards, export
 from efficiency.measure import make_plan, measure, validate
 
@@ -56,6 +56,15 @@ class EfficiencyTests(unittest.TestCase):
         self.plan['prices']['Praus']['source'] = 'changed'
         with self.assertRaises(ValueError):
             boards(self.plan, self.prompts, rows)
+
+    def test_malformed_usage_or_timing_fails_even_with_matching_hash(self):
+        for field, value in [('input_tokens', -1), ('output_tokens', True),
+                             ('client_ttft_ms', 1001), ('request_id', ''), ('date', 'wrong')]:
+            rows = self.receipts()
+            rows[0]['receipt'][field] = value
+            rows[0]['receipt_sha256'] = canonical_hash(rows[0]['receipt'])
+            with self.assertRaises(ValueError):
+                boards(self.plan, self.prompts, rows)
 
     def test_local_export(self):
         with tempfile.TemporaryDirectory() as folder:

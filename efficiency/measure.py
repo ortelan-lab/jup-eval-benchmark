@@ -1,10 +1,11 @@
 """Client measurements over an injected token stream. No network adapter."""
 import re
 import time
+from pathlib import Path
 from datetime import date, datetime, timezone
 
 from benchmark_plans import freeze, number, public_name, text, verify
-from compass.core import canonical_hash, require
+from compass.core import canonical_hash, read_json, require
 
 RUBRIC = 'Rate accuracy and fulfillment of the prompt from 0 (incorrect) to 4 (fully correct).'
 
@@ -40,7 +41,10 @@ def make_plan(prompts, seeds, prices, region, grader):
 
 def check_plan(plan, prompts):
     verify(plan, make_plan(prompts, plan['seeds'], plan['prices'], plan['region'], plan['grader']))
-    require(not any(p['fixture'] for p in prompts), 'placeholder prompts cannot enter the board')
+    placeholders = read_json(Path(__file__).with_name('prompts.json'))
+    blocked = {p['prompt'].strip() for p in placeholders if p['fixture']}
+    require(not any(p['fixture'] or p['prompt'].strip() in blocked for p in prompts),
+            'placeholder prompts cannot enter the board')
 
 
 def measure(plan, prompts, stream, grade, clock=time.perf_counter):
@@ -81,6 +85,7 @@ def validated_receipts(plan, prompts, rows):
     seen = set()
     receipts = []
     for row in rows:
+        require(isinstance(row, dict), 'missing receipt')
         r = row.get('receipt')
         require(isinstance(r, dict) and row.get('receipt_sha256') == canonical_hash(r)
                 and not r.get('fixture') and not r.get('synthetic'), 'missing or changed receipt')
@@ -90,7 +95,7 @@ def validated_receipts(plan, prompts, rows):
         require(r.get('plan_sha256') == plan['plan_sha256'] and r.get('grader') == plan['grader']
                 and r.get('region') == plan['region'], 'wrong measurement plan')
         require(text(r.get('request_id')) and (slot[0], r['request_id']) not in seen
-                and re.fullmatch('[0-9a-f]{64}', r.get('response_sha256', '')),
+                and text(r.get('response_sha256')) and re.fullmatch('[0-9a-f]{64}', r['response_sha256']),
                 'missing response or reused receipt')
         seen.add((slot[0], r['request_id']))
         require(text(r.get('date')), 'run date required')

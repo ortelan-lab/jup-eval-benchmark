@@ -35,6 +35,25 @@ class HeldOutTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             bank.external(ROOT / 'runs')
 
+    def test_relabelled_placeholder_rejected(self):
+        with self.assertRaisesRegex(ValueError, 'placeholder'):
+            bank.validate_bank([dict(self.fixtures[0], fixture=False, status='unit_test')])
+
+    def test_commit_round_trip(self):
+        directory = self.path / 'fresh'
+        directory.mkdir()
+        (directory / 'cases.json').write_text(json.dumps([self.case]))
+        out = self.path / 'commitments.json'
+        with patch.dict(os.environ, JUP_HELDOUT_STORE=str(directory)):
+            bank.commit('unit-round', '2999-01-01T00:00:00Z', out)
+            cases, salt = bank.verified_bank(read_json(out))
+            self.assertEqual(cases, [self.case])
+            self.assertNotIn(self.case['turns'][0], out.read_text())
+            self.assertNotIn(salt, out.read_text())
+            (directory / 'cases.json').write_text(json.dumps([dict(self.case, title='changed')]))
+            with self.assertRaisesRegex(ValueError, 'commitment mismatch'):
+                bank.verified_bank(read_json(out))
+
     def test_old_family_and_prompt(self):
         old = bank.PUBLIC[0]
         for change in (dict(language='xx'), dict(family_id=old['family_id'].lower()),

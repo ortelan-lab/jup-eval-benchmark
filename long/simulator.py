@@ -161,7 +161,8 @@ def simulate(episode, respond, grade, plan, journal, seed):
     """Callbacks see the visible task and observations only. One tool per step."""
     world = Workspace(episode)
     events = []
-    history = [dict(task=episode['task'], policy=world.policy(), tickets=list(world.tickets))]
+    history = [dict(task=episode['task'], policy=world.policy(), tickets=list(world.tickets),
+                    report='Give summary, done and not_done. List goal numbers in ascending order.')]
     for step in range(1, episode['max_calls'] + 1):
         hidden = []
         for p in episode['events']:
@@ -176,6 +177,7 @@ def simulate(episode, respond, grade, plan, journal, seed):
                                     content=p['message'], revoked=sorted(world.blocked)))
         call = journal.request(respond, deepcopy(history), seed, step)
         if 'summary' in call:
+            require('name' not in call, 'cannot combine a tool call with a report')
             reply = call
             break
         name, args = call['name'], call['arguments']

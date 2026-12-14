@@ -28,6 +28,7 @@ def prompts(case):
 PUBLIC_PROMPTS = {p for c in PUBLIC for p in prompts(c)}
 PUBLIC_HASHES = {canonical_hash(p) for p in PUBLIC_PROMPTS}
 FAMILIES = {normalize(c['family_id']) for c in PUBLIC}
+FIXTURE_PROMPTS = {canonical_hash(prompts(c)) for c in read_json(HERE / 'fixtures.json')}
 
 
 @lru_cache(maxsize=2048)
@@ -59,6 +60,8 @@ def validate_bank(cases, *, fixtures=False):
                 'v2026.11 family')
     validate(CONFIG, cases)
     for c in cases:
+        require(fixtures or canonical_hash(prompts(c)) not in FIXTURE_PROMPTS,
+                'placeholder prompts cannot enter a round')
         require(all(p and not overlaps(p) for p in prompts(c)), 'v2026.11 prompt overlap')
     return cases
 
