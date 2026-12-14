@@ -110,8 +110,12 @@ class Storage(unittest.TestCase):
         self.assertEqual(len(records(j.dir/"receipts.jsonl")), 1)
         failed = self.create(name="failed")
         with patch.object(failed, "answer", side_effect=ValueError("private detail")):
-            self.assertEqual(failed.stage("run", True)["state"], "failed")
+            self.assertEqual(failed.stage("run", True)["answered"], 5)
+        summary = failed.stage("judge", True)
+        self.assertEqual((summary["state"], summary["graded"], summary["score"]), ("complete", 5, 0))
+        self.assertEqual(summary["zeroed"], list(range(5)))
         self.assertNotIn("private detail", (failed.dir/"README.md").read_text())
+        self.assertIn("item_error", (failed.dir/"README.md").read_text())
         self.assertIn("failed", (self.wave/"INDEX.md").read_text())
 
     def test_concurrent_reservations_and_settlement(self):

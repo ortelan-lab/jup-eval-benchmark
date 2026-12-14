@@ -67,8 +67,10 @@ is $2,150. Search costs count toward the harness ceiling too.
 Run from one checkout and one host. The append-only `results/wave1/ledger.json`
 uses newline-delimited JSON events, integer micro-USD, exclusive POSIX locks
 and fsync. Every attempt reserves before dispatch. Settlements replace holds
-in the balance calculation. A crash or unpriced response retains its entire
-reservation. Never clear the ledger, release an uncertain hold by hand, copy
+in the balance calculation. Each handled attempt settles even on error. A
+confirmed zero releases the full amount. For unknown costs the ledger records
+null cost and counts the full reservation as exposure. A crash can leave an
+open reservation. Never clear the ledger, release an uncertain hold by hand, copy
 the checkout for parallel runs or top up a partial run. Reconcile ambiguities
 with the server before authorizing further work. If a service exceeds its
 attested per-request maximum the journal records the actual amount and blocks
@@ -87,9 +89,13 @@ the plan. The first completed answer is final. No retry for malformed output,
 HTTP errors, refusal or low scores. There is at most one logged transport retry
 with the same logical event and a fresh reservation. Uncertain charges remain held.
 
-Stop at a refused reservation or server budget signal. Keep every slot, including
-empty responses and contaminated items (zero), and report answered and graded
-counts separately. A missing grade stays missing. Partial metrics describe
+Run up to eight slots concurrently with `run --concurrency N` (default 1).
+Keep the schedule fixed and identify results by slot even when calls finish
+out of order. A step limit (`step_limit`), empty response, contaminated
+item or other item error scores zero. Continue with the next slot. Failed
+attempts are published and included in coverage. On a cap, ledger or grant
+failure, stop admitting calls and keep the results of in-flight work.
+Report answered and graded counts separately. A missing grade stays missing. Partial metrics describe
 completed groups only. Never rank incomplete runs. Publish failures, superseded
 runs and synthetic checks as such. Unit tests use temporary directories.
 

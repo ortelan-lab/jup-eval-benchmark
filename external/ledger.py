@@ -17,7 +17,7 @@ assert sum(CAPS[b] for b in ACTIVE) <= 1900 * USD
 
 
 class Stop(Exception):
-    """Record a terminal outcome without repeating a completed or uncertain step."""
+    """Stop dispatch for a cap, grant or accounting failure."""
 
 
 @contextmanager
@@ -49,7 +49,13 @@ class Ledger:
             require(event["kind"] == "settled" and key in self.calls)
             prior = self.calls[key]
             require(prior["kind"] == "reserved")
-            delta = integer(event["cost_micro_usd"]) - prior["reserve"]
+            cost = event["cost_micro_usd"]
+            if cost is None:
+                # Settle ambiguous dispatches at maximum exposure. Never label
+                # this as a confirmed charge or make the funds available again.
+                require(event["exposure_micro_usd"] == prior["reserve"])
+                cost = event["exposure_micro_usd"]
+            delta = integer(cost) - prior["reserve"]
             self.stopped |= delta > 0
             self.calls[key] = event
             event = prior
@@ -96,9 +102,11 @@ class Ledger:
         with locked(self.path):
             self.refresh()
             require(self.calls[key]["kind"] == "reserved", "duplicate settlement")
-            append(self.path, dict(kind="settled", call_id=key,
-                                   cost_micro_usd=integer(cost), utc=stamp()))
-            if cost > self.calls[key]["reserve"]:
+            ceiling = self.calls[key]["reserve"]
+            exposure = ceiling if cost is None else integer(cost)
+            append(self.path, dict(kind="settled", call_id=key, cost_micro_usd=cost,
+                                   exposure_micro_usd=exposure, utc=stamp()))
+            if exposure > ceiling:
                 raise Stop("reservation exceeded")
 
 

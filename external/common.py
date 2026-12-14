@@ -4,6 +4,7 @@ import json
 import os
 import re
 import tempfile
+import threading
 import time
 from pathlib import Path
 
@@ -74,10 +75,15 @@ def save(path, obj, private=False):
     os.replace(f.name, path)
 
 
+# A JSONL record can exceed the buffered writer's chunk size. Serialize the
+# whole write and fsync within a process. Run and ledger locks cover processes.
+_append_lock = threading.Lock()
+
+
 def append(path, obj):
     line = encode(dict(obj, system=SYSTEM))
     check_public(line)
-    with path.open("a", encoding="utf8") as f:
+    with _append_lock, path.open("a", encoding="utf8") as f:
         f.write(line + "\n")
         f.flush()
         os.fsync(f.fileno())

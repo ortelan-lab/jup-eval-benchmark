@@ -29,6 +29,9 @@ def main():
             sub.add_argument("--cap-micro-usd", type=int)
         else:
             sub.add_argument("--plan", required=True, type=Path)
+            if name == "run":
+                sub.add_argument("--concurrency", type=int, choices=range(1, 9), default=1,
+                                 help="concurrent sample slots (default 1, maximum 8)")
     args = parser.parse_args()
     try:
         if args.command in ("plan", "validate"):
@@ -69,7 +72,7 @@ def main():
             grant = json.loads(job.cfg["grant"]["payload"])
             require(os.environ.get("PRAUS_BENCH_GATE") == grant["sourceCommit"] and
                     grant["fromMs"] <= time.time()*1000 < grant["untilMs"], "gate closed")
-        result = job.stage(args.command, not args.live)
+        result = job.stage(args.command, not args.live, concurrency=getattr(args, "concurrency", 1))
         print(json.dumps(result, indent=2))
         if result["state"] in ("partial", "failed"):
             raise SystemExit(2)

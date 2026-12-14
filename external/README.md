@@ -20,7 +20,7 @@ python3 -m external plan --dry-run
 python3 -m external plan --dry-run --run-id example
 for bench in frontier-finance zerobench chartography; do
     plan="results/wave1/$bench/example-$bench/plan.json"
-    python3 -m external run --dry-run --plan "$plan"
+    python3 -m external run --dry-run --concurrency 6 --plan "$plan"
     python3 -m external judge --dry-run --plan "$plan"
     python3 -m external score --dry-run --plan "$plan"
 done
@@ -35,6 +35,27 @@ After interruption, use the read-only scoring operation on that plan to
 publish coverage. Do not restart the paid stage. Treat unmatched journal
 reservations as spent until independently reconciled. Save the checkout
 and ignored private directory securely, separately from public artifacts.
+
+## Parallel runs and slot failures
+
+Use `python3 -m external run --dry-run --plan "$plan" --concurrency 8` to
+exercise the scheduler. The default is one worker. The CLI accepts 1–8 for
+`run` only. Use the same flag for authorized live runs. The plan's concurrency
+is a ceiling. The run records its actual worker setting before dispatch and
+in `scores.json`. Keep one host, checkout, ledger and private directory.
+Each worker runs one sample's tool loop serially. Slots are assigned in
+the frozen order and written immediately in completion order. Join on
+`slot`, never line number. Grading checks the slot, sample, item and hashes
+and processes saved answers in slot order.
+
+A 64-step exhaustion writes `status: failed` and `reason: step_limit`.
+Other item errors also receive a zero grade and the remaining slots continue.
+See `scores.json` under `item_failures` and the run README for details.
+The answered count includes failed attempts with a published outcome.
+A refused reservation, ledger failure or unusable grant closes dispatch.
+Already admitted calls finish accounting. Partial runs may have gaps in
+their slot numbers. Keep them as recorded. Use a new plan for new code,
+since existing plans pin the harness hash. Never resume a stopped run.
 
 ## Environment
 
@@ -75,7 +96,11 @@ Freeze `--rates INPUT CACHED OUTPUT` with the plan for judged benchmarks.
 The private run README records the chosen judge, price source and rates.
 Receipts use decimal arithmetic rounded up to one micro-dollar per call.
 A missing cache count is recorded as null. Different judge cache rates require
-reported cache usage. Missing costs or ambiguous responses retain their holds.
+reported cache usage. Every handled attempt gets a terminal settlement, including
+transport failures and retries. A confirmed zero releases the full reservation.
+Unknown costs retain the maximum exposure against the cap in a settlement
+with null `cost_micro_usd`. The summary includes this amount in
+`held_micro_usd`. A process crash can still leave an open reservation.
 
 ## Preparing a live plan after approval
 
@@ -180,7 +205,7 @@ schema definitions. No third-party Python package or full upstream runner
 is imported. Live tools and graders need a separate deployment check.
 The single-step timeout is 780 seconds. At most eight simultaneous requests
 and 120 attempts per rolling minute share the same local locks. The CLI
-runs sequentially within each job. It drops the oldest complete tool
+drops the oldest complete tool
 exchanges before reducing image size, preserves the current continuation
 and refuses any remaining body over 4,000,000 bytes. The 64-step limit,
 single Finance judge, no parse retries and tool restrictions are deliberate

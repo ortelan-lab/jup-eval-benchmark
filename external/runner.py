@@ -3,6 +3,7 @@ import json
 import random
 import uuid
 from collections import defaultdict
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from statistics import mean
 
 from . import chartography, frontier_finance as finance, officeqa, search_gateway, zerobench
@@ -11,7 +12,7 @@ from .common import (PRIVATE, SYSTEM, WAVE, append, check_public, digest,
 from .ledger import Stop, locked
 from .meter import Meter
 from .plan import MODULES, make
-from .praus_client import Client, transcript
+from .praus_client import Client, ItemError, transcript
 from .tools import Tools, gateway
 
 
@@ -111,7 +112,8 @@ class Job:
         answer = row["answer"]
         if not self.dry:
             answer = read(self.private / self.dir.name / (str(row["slot"]) + ".json"))["answer"]
-            require(digest(answer) == row["raw_sha256"])
+            if digest(answer) != row["raw_sha256"]:
+                raise Stop("answer journal mismatch")
         if self.mod is zerobench:
             return zerobench.grade(item["answer"], answer)
         if self.dry:
@@ -130,31 +132,98 @@ class Job:
             return result["choices"][0]["message"]["content"]
         return self.mod.grade(self.official, item, answer, judge)
 
-    def run(self):
-        if not self.dry:
-            self.client = Client()
-        for slot, (i, sample) in enumerate(schedule(self.plan)):
-            item = self.data["items"][i]
-            try:
-                answer = self.answer(slot, item, sample)
-                status = "completed" if answer.strip() else "empty"
-            except finance.Contamination:
-                answer, status = "", "contaminated"
+    def run_slot(self, slot, i, sample):
+        self.meter.check()
+        item = self.data["items"][i]
+        try:
+            answer = self.answer(slot, item, sample)
+            if not answer.strip():
+                raise ItemError("empty")
+            # Ensure unencodable service output is an item failure.
+            answer.encode("utf8")
+            status, reason = "completed", None
+        except Stop as error:
+            self.meter.halt(str(error))
+            raise
+        except finance.Contamination:
+            answer, status, reason = "", "contaminated", "contaminated"
+        except TimeoutError:
+            answer, status, reason = "", "failed", "timeout"
+        except Exception as error:
+            # Never publish exception text, which may include response data or credentials.
+            reason = str(error) if isinstance(error, ItemError) else "item_error"
+            answer, status = "", "failed"
+        # Commit each result immediately. The slot (not completion order) is
+        # the identity used for grading, including sparse runs after a stop.
+        with self.meter.accounting():
             if not self.dry:
                 save(self.private / self.dir.name / (str(slot) + ".json"), dict(answer=answer), private=True)
             append(self.dir / "answers.jsonl", dict(slot=slot, item=i, sample=sample, utc=stamp(),
-                   plan_sha256=self.plan["sha256"], status=status, answer=scrub(answer),
-                   raw_sha256=digest(answer)))
+                   plan_sha256=self.plan["sha256"], status=status, reason=reason,
+                   answer=scrub(answer), raw_sha256=digest(answer)))
+
+    def run(self, concurrency=1):
+        if not self.dry:
+            self.client = Client()
+        slots = enumerate(schedule(self.plan))
+        pending = set()
+        with ThreadPoolExecutor(max_workers=concurrency) as pool:
+            try:
+                while True:
+                    while len(pending) < concurrency and not self.meter.stop_reason:
+                        entry = next(slots, None)
+                        if entry is None:
+                            break
+                        slot, (i, sample) = entry
+                        pending.add(pool.submit(self.run_slot, slot, i, sample))
+                    if not pending:
+                        break
+                    finished, pending = wait(pending, return_when=FIRST_COMPLETED)
+                    for task in finished:
+                        try:
+                            task.result()
+                        except Stop as error:
+                            self.meter.halt(str(error))
+            except BaseException:
+                self.meter.halt("interrupted")
+                raise
+        if self.meter.stop_reason:
+            raise Stop(self.meter.stop_reason)
+
+    def answers(self):
+        rows = sorted(records(self.dir / "answers.jsonl"), key=lambda row: row["slot"])
+        order = list(schedule(self.plan))
+        previous = -1
+        for a in rows:
+            slot = a["slot"]
+            require(type(slot) is int and previous < slot < len(order)
+                    and (a["item"], a["sample"]) == order[slot]
+                    and a["plan_sha256"] == self.plan["sha256"], "invalid answer journal")
+            previous = slot
+        return rows
 
     def judge(self):
         if not self.dry and self.mod is not zerobench:
             self.official = self.mod.scorer(self.root)
-        for row in records(self.dir / "answers.jsonl"):
-            value = self.grade(row, self.data["items"][row["item"]])
+        for row in self.answers():
+            reason = row.get("reason")
+            try:
+                value = self.grade(row, self.data["items"][row["item"]])
+                require(0 <= value <= 1)
+            except Stop:
+                raise
+            except Exception as error:
+                value = 0
+                reason = str(error) if isinstance(error, ItemError) else "grade_error"
             append(self.dir / "grades.jsonl", dict(slot=row["slot"], answer_sha256=digest(row),
-                   plan_sha256=self.plan["sha256"], score=value, utc=stamp()))
+                   plan_sha256=self.plan["sha256"], score=value, reason=reason, utc=stamp()))
 
-    def stage(self, action, dry):
+    def stage(self, action, dry, concurrency=1):
+        ceiling = min(8, self.plan["concurrency"])
+        if not self.dry and action == "run":
+            limits = json.loads(self.cfg["grant"]["payload"])["limits"]
+            ceiling = min(ceiling, limits.get("concurrency", ceiling))
+        require(type(concurrency) is int and 1 <= concurrency <= ceiling)
         with locked(self.private / (self.dir.name + ".lock"), wait=False):
             require(self.state == read(self.side), "stale run")
             require(self.dry == dry, "execution mode differs from plan")
@@ -176,6 +245,7 @@ class Job:
                     required.append("WAVE1_JUDGE_KEY")
                 require(all(environ.get(k, "").strip() for k in required), "missing credentials")
             if action == "run":
+                self.state["concurrency"] = concurrency
                 require(all(not path.stat().st_size for path in self.dir.glob("*.jsonl")),
                         "non-empty run")
             self.state["stage"] = action
@@ -183,7 +253,10 @@ class Job:
             self.persist()
             self.publish()
             try:
-                getattr(self, action)()
+                if action == "run":
+                    self.run(concurrency)
+                else:
+                    self.judge()
                 self.state["stage"] = "answered" if action == "run" else "graded"
             except (Exception, KeyboardInterrupt) as error:
                 self.state["failures"].append(str(error) if isinstance(error, Stop) else type(error).__name__)
@@ -198,18 +271,18 @@ class Job:
 
     def publish(self):
         p = self.plan
-        answers = records(self.dir / "answers.jsonl")
+        answers = self.answers()
         grades = records(self.dir / "grades.jsonl")
         receipts = records(self.dir / "receipts.jsonl")
         require(len(grades) <= len(answers) <= p["samples"])
         groups, epochs = defaultdict(list), defaultdict(list)
-        for slot, (a, pair) in enumerate(zip(answers, schedule(p))):
-            require(a["slot"] == slot and (a["item"], a["sample"]) == pair and
-                    a["plan_sha256"] == p["sha256"])
-        for slot, g in enumerate(grades):
-            a = answers[slot]
-            require(g["slot"] == slot and g["answer_sha256"] == digest(a) and
+        item_failures = {a["slot"]: a["reason"] for a in answers if a.get("reason")}
+        for a, g in zip(answers, grades):
+            require(g["slot"] == a["slot"] and g["answer_sha256"] == digest(a) and
                     g["plan_sha256"] == p["sha256"] and 0 <= g["score"] <= 1)
+            if g.get("reason"):
+                require(g["score"] == 0)
+                item_failures[g["slot"]] = g["reason"]
             groups[a["item"]].append(g["score"])
             epochs[a["sample"]].append(g["score"])
         metrics = {}
@@ -235,7 +308,8 @@ class Job:
         result = dict(system=SYSTEM, state=stage, dry_run=self.dry, plan_sha256=p["sha256"],
                       started=self.state.get("started"), expected=p["samples"], answered=len(answers),
                       graded=len(grades), failures=failed, metrics=metrics, score=score,
-                      zeroed=[a["slot"] for a in answers if a["status"] != "completed"],
+                      concurrency=self.state.get("concurrency"), zeroed=sorted(item_failures),
+                      item_failures=[dict(slot=k, reason=v) for k, v in sorted(item_failures.items())],
                       cost_micro_usd=sum(r["cost_micro_usd"] or 0 for r in receipts),
                       held_micro_usd=sum(r["reserve"] for r in receipts if r["cost_micro_usd"] is None))
         if self.mod is finance:
@@ -244,11 +318,12 @@ class Job:
                                 for status in ("complete", "blocked", "contaminated", "failed")}
         save(self.dir / "scores.json", result)
         desc = "Synthetic fixture only. Ineligible for comparisons." if self.dry else "Self-reported."
+        reasons = ", ".join(f"{k} ({v})" for k, v in sorted(item_failures.items()))
         save(self.dir / "README.md", f'# Praus — {p["benchmark"]} / {p["run_id"]}\n\n{desc}\n\n'
              f'{stage}. {len(answers)}/{p["samples"]} answered, {len(grades)}/{p["samples"]} graded. '
              f'k = {p["k"]}. Tools configured for live work include {p["tools"]}.\n\n'
              f'Failures or stops — {", ".join(failed) or "none"}. '
-             f'Zeroed slots — {result["zeroed"]}. '
+             f'Zeroed slots — {reasons or "none"}. '
              f'Deviations — {deviations}.')
         index(self.dir.parent.parent, self.private)
         return result

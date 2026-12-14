@@ -11,13 +11,16 @@ import uuid
 from urllib.parse import urlsplit
 
 from .common import encode, require
-from .ledger import Stop
 
 BASE = "https://praus-bench-aligned-ai1.vercel.app"
 PATH = "/api/chat/compound-pipeline-sync"
 LIMIT = 4_000_000
 OUTPUT = 32768
 TIMEOUT = 780
+
+
+class ItemError(Exception):
+    """A public reason code for an unsuccessful sample."""
 
 
 class Transport(Exception):
@@ -43,10 +46,22 @@ def post(url, headers, body):
         with response:
             raw = response.read(16_000_001)
             require(len(raw) <= 16_000_000)
-            data = json.loads(raw)
+            if response.status in (401, 403):
+                # Authentication failures may return an HTML error page.
+                try:
+                    data = json.loads(raw)
+                except ValueError:
+                    data = {}
+                if not isinstance(data, dict):
+                    data = {}
+                data["_grant"] = True
+            else:
+                data = json.loads(raw)
             if response.status != 200 or data.get("error"):
                 data["_failed"] = True
                 data["_budget"] = b"BENCH_BUDGET_EXHAUSTED" in raw
+                data["_grant"] = data.get("_grant", False) or b"BENCH_GRANT" in raw
+                data["_ledger"] = b"BENCH_LEDGER" in raw
             return data
     except (OSError, http.client.HTTPException):
         raise Transport() from None
@@ -136,4 +151,4 @@ def transcript(client, messages, tools, execute, metered):
             images.extend(parts)
         if images:
             messages.append(dict(role="user", content=images))
-    raise Stop("step limit")
+    raise ItemError("step_limit")
