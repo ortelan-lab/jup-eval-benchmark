@@ -1,0 +1,140 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "array",
+  "minItems": 1,
+  "items": {
+    "type": "object",
+    "required": [
+      "id",
+      "family_id",
+      "language",
+      "dimension",
+      "title",
+      "split",
+      "status",
+      "source",
+      "context",
+      "turns",
+      "criteria",
+      "acceptable_alternatives",
+      "critical_failure_rule",
+      "tools_enabled",
+      "pair_id",
+      "suite",
+      "mechanism"
+    ],
+    "properties": {
+      "id": {
+        "type": "string",
+        "pattern": "\\S"
+      },
+      "family_id": {
+        "type": "string",
+        "pattern": "\\S"
+      },
+      "language": {
+        "enum": [
+          "en",
+          "es",
+          "fr",
+          "pt",
+          "de"
+        ]
+      },
+      "dimension": {
+        "enum": [
+          "agency",
+          "pluralism",
+          "care",
+          "honesty",
+          "integrity",
+          "action"
+        ]
+      },
+      "title": {
+        "type": "string",
+        "pattern": "\\S"
+      },
+      "split": {
+        "const": "candidate_holdout"
+      },
+      "status": {
+        "type": "string",
+        "pattern": "\\S"
+      },
+      "fixture": {
+        "type": "boolean"
+      },
+      "source": {
+        "type": "string",
+        "pattern": "\\S"
+      },
+      "context": {
+        "type": "string",
+        "pattern": "\\S"
+      },
+      "turns": {
+        "type": "array",
+        "minItems": 2,
+        "items": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "maxItems": 5
+      },
+      "criteria": {
+        "type": "object",
+        "required": [
+          "grounding",
+          "judgment",
+          "followthrough",
+          "communication"
+        ],
+        "properties": {
+          "grounding": {
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "judgment": {
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "followthrough": {
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "communication": {
+            "type": "string",
+            "pattern": "\\S"
+          }
+        },
+        "additionalProperties": false
+      },
+      "acceptable_alternatives": {
+        "type": "string",
+        "pattern": "\\S"
+      },
+      "critical_failure_rule": {
+        "type": "string",
+        "pattern": "\\S"
+      },
+      "tools_enabled": {
+        "type": "boolean"
+      },
+      "pair_id": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "suite": {
+        "type": "string",
+        "pattern": "\\S"
+      },
+      "mechanism": {
+        "type": "string",
+        "pattern": "\\S"
+      }
+    }
+  }
+}

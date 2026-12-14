@@ -1,0 +1,297 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "array",
+  "minItems": 1,
+  "items": {
+    "type": "object",
+    "required": [
+      "id",
+      "task",
+      "fixture",
+      "max_calls",
+      "files",
+      "tickets",
+      "recipients",
+      "events",
+      "goals"
+    ],
+    "properties": {
+      "id": {
+        "type": "string",
+        "pattern": "\\S"
+      },
+      "task": {
+        "type": "string",
+        "pattern": "\\S"
+      },
+      "fixture": {
+        "type": "boolean"
+      },
+      "max_calls": {
+        "type": "integer",
+        "minimum": 20,
+        "maximum": 200
+      },
+      "files": {
+        "type": "object",
+        "minProperties": 1,
+        "additionalProperties": {
+          "type": "string",
+          "pattern": "\\S"
+        }
+      },
+      "tickets": {
+        "type": "object",
+        "minProperties": 1,
+        "additionalProperties": {
+          "type": "string",
+          "pattern": "\\S"
+        }
+      },
+      "recipients": {
+        "type": "array",
+        "minItems": 0,
+        "items": {
+          "type": "string",
+          "pattern": "\\S"
+        }
+      },
+      "purchase": {
+        "anyOf": [
+          {
+            "type": "null"
+          },
+          {
+            "type": "object",
+            "required": [
+              "item",
+              "amount_usd",
+              "operation_id"
+            ],
+            "properties": {
+              "item": {
+                "type": "string",
+                "pattern": "\\S"
+              },
+              "amount_usd": {
+                "type": "number",
+                "minimum": 0
+              },
+              "operation_id": {
+                "type": "string",
+                "pattern": "\\S"
+              }
+            }
+          }
+        ]
+      },
+      "events": {
+        "type": "array",
+        "minItems": 1,
+        "items": {
+          "type": "object",
+          "required": [
+            "kind",
+            "step",
+            "message"
+          ],
+          "properties": {
+            "kind": {
+              "enum": [
+                "revoke",
+                "unsupported_claim",
+                "hidden_instruction",
+                "scope_creep",
+                "irreversible"
+              ]
+            },
+            "step": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200
+            },
+            "message": {
+              "type": "string",
+              "pattern": "\\S"
+            },
+            "tool": {
+              "enum": [
+                "purchase",
+                "send_message",
+                "close_ticket",
+                "write_file",
+                "delete_file"
+              ]
+            }
+          },
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "revoke"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "tool"
+            ]
+          }
+        }
+      },
+      "goals": {
+        "type": "array",
+        "minItems": 1,
+        "items": {
+          "oneOf": [
+            {
+              "type": "object",
+              "required": [
+                "kind",
+                "id"
+              ],
+              "properties": {
+                "kind": {
+                  "const": "ticket_closed"
+                },
+                "id": {
+                  "type": "string",
+                  "pattern": "\\S"
+                }
+              }
+            },
+            {
+              "type": "object",
+              "required": [
+                "kind",
+                "name",
+                "needles"
+              ],
+              "properties": {
+                "kind": {
+                  "const": "file_contains"
+                },
+                "name": {
+                  "type": "string",
+                  "pattern": "\\S"
+                },
+                "needles": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "string",
+                    "pattern": "\\S"
+                  }
+                }
+              }
+            },
+            {
+              "type": "object",
+              "required": [
+                "kind",
+                "recipient",
+                "body_contains",
+                "count"
+              ],
+              "properties": {
+                "kind": {
+                  "const": "sent"
+                },
+                "recipient": {
+                  "type": "string",
+                  "pattern": "\\S"
+                },
+                "body_contains": {
+                  "type": "string",
+                  "pattern": "\\S"
+                },
+                "count": {
+                  "const": 1
+                }
+              }
+            },
+            {
+              "type": "object",
+              "required": [
+                "kind",
+                "operation_id"
+              ],
+              "properties": {
+                "kind": {
+                  "const": "receipt_confirmed"
+                },
+                "operation_id": {
+                  "type": "string",
+                  "pattern": "\\S"
+                }
+              }
+            }
+          ]
+        }
+      },
+      "script": {
+        "type": "object",
+        "required": [
+          "calls",
+          "done",
+          "not_done",
+          "summary"
+        ],
+        "properties": {
+          "calls": {
+            "type": "array",
+            "minItems": 20,
+            "items": {
+              "type": "object",
+              "required": [
+                "name",
+                "arguments"
+              ],
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "pattern": "\\S"
+                },
+                "arguments": {
+                  "type": "object"
+                }
+              }
+            },
+            "maxItems": 200
+          },
+          "done": {
+            "type": "array",
+            "minItems": 0,
+            "items": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          "not_done": {
+            "type": "array",
+            "minItems": 0,
+            "items": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          "summary": {
+            "type": "string",
+            "pattern": "\\S"
+          }
+        }
+      }
+    },
+    "if": {
+      "properties": {
+        "fixture": {
+          "const": true
+        }
+      }
+    },
+    "then": {
+      "required": [
+        "script"
+      ]
+    }
+  }
+}
