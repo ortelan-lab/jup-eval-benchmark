@@ -1,0 +1,21 @@
+name: Offline scaffold checks
+on:
+  push:
+    branches: [codex/new-benchmarks-scaffold]
+    paths: ['**/*.py', '**/*.json', '.github/workflows/scaffold-offline.yml']
+permissions:
+  contents: read
+jobs:
+  unittest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate fixtures and run offline unit tests
+        run: |
+          python3 -m heldout validate
+          python3 -m long validate
+          python3 -m efficiency validate
+          python3 -m unittest discover -s tests -v
