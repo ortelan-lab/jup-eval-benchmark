@@ -20,6 +20,14 @@ OUTPUT = 32768
 TIMEOUT = 780
 
 
+def magick():
+    """Pinned portable ImageMagick 7 when WAVE1_MAGICK is set, else system magick."""
+    if os.environ.get("WAVE1_MAGICK"):
+        from .bwrap_sandbox import magick_binary
+        return magick_binary()
+    return "magick"
+
+
 class Transport(Exception):
     pass
 
@@ -85,7 +93,7 @@ def pack(messages, tools, event):
                 prefix, encoded = p["image_url"]["url"].split(",", 1)
                 kind = prefix.split("/")[1].split(";")[0]
                 require(kind in ("jpeg", "png", "webp"))
-                raw = subprocess.run(["magick", kind + ":-", "-thumbnail", f"{edge}x{edge}>",
+                raw = subprocess.run([magick(), kind + ":-", "-thumbnail", f"{edge}x{edge}>",
                                       "-strip", "-quality", "82", "jpeg:-"],
                                      input=base64.b64decode(encoded, validate=True), timeout=30,
                                      check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
