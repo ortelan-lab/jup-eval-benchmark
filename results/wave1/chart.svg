@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 553" font-family="sans-serif" fill="#202b35">
+<text x="32" y="42" font-size="26">Praus   /   Wave 1a results (%)</text>
+<text x="32" y="85" font-size="20">Frontier Finance · macro qualification</text>
+<text x="48" y="117" font-size="16">Praus     No scored run</text>
+<text x="32" y="147" font-size="15">k = 1 · date-bounded filings and news · run date pending</text>
+<text x="32" y="168" font-size="15">competitor scores as reported by their publishers</text>
+<text x="32" y="211" font-size="20">ZeroBench main · pass@5</text>
+<text x="48" y="243" font-size="16">Praus     No scored run</text>
+<text x="48" y="273" font-size="16">Claude Opus 5.5</text>
+<rect x="240" y="258" width="366.0" height="18" fill="#bc601e"/>
+<text x="616.0" y="273" font-size="16">61.0</text>
+<text x="48" y="303" font-size="16">GPT-6 Astra</text>
+<rect x="240" y="288" width="348.0" height="18" fill="#40715a"/>
+<text x="598.0" y="303" font-size="16">58.0</text>
+<text x="48" y="333" font-size="16">Claude Fable 5.1</text>
+<rect x="240" y="318" width="354.0" height="18" fill="#67598c"/>
+<text x="604.0" y="333" font-size="16">59.0</text>
+<text x="32" y="363" font-size="15">k = 5 · local Python · run date pending</text>
+<text x="32" y="384" font-size="15">competitor scores as reported by their publishers</text>
+<text x="32" y="427" font-size="20">ChartoGraphy · five-run mean</text>
+<text x="48" y="459" font-size="16">Praus     No scored run</text>
+<text x="32" y="489" font-size="15">k = 5 · local Python · run date pending</text>
+<text x="32" y="510" font-size="15">competitor scores as reported by their publishers</text>
+</svg>

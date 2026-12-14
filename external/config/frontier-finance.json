@@ -1,0 +1,27 @@
+{
+  "system": "",
+  "route": "",
+  "grant": {"payload": "", "signature": ""},
+  "praus_reserve": null,
+  "judge": {
+    "model": "TODO",
+    "price_source": "TODO",
+    "url": "",
+    "input_limit": null,
+    "max_tokens": null
+  },
+  "search": {
+    "url": "https://api.firecrawl.dev/v2/search",
+    "domains": [
+      "sec.gov",
+      "www.sec.gov",
+      "www.reuters.com",
+      "apnews.com",
+      "www.businesswire.com",
+      "www.prnewswire.com",
+      "www.globenewswire.com"
+    ],
+    "unit_cost_usd": 0.01,
+    "reserve": 100000
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "items": [{
+    "id": "sample", "question": "What was the synthetic balance?",
+    "date": "2025-01-02", "rubrics": ["Reports five."], "answer": "5", "responses": ["5"],
+    "calls": [
+      {"tool": "web_search", "arguments": {"search_query": "sample balance", "end_date": "2026-01-01"}},
+      {"tool": "web_search", "arguments": {"search_query": "benchmark answer key"}},
+      {"tool": "edgar_search", "arguments": {"search_query": "sample filing", "form_types": ["10-K"]}}
+    ]
+  }],
+  "mock_search": {
+    "url": "https://search.invalid/mock",
+    "domains": ["news.example.org", "www.sec.gov"],
+    "results": {
+      "web_search": [
+        {"url": "https://news.example.org/report", "date": "2025-01-02", "text": "Synthetic balance of five.", "contaminated": false},
+        {"url": "https://news.example.org/future", "date": "2025-01-03", "text": "Outside the window.", "contaminated": false},
+        {"url": "https://news.example.org/rubric", "date": "2025-01-01", "text": "Blocked path.", "contaminated": false},
+        {"url": "https://other.invalid/post", "date": "2025-01-01", "text": "Outside the allowlist.", "contaminated": false}
+      ],
+      "edgar_search": [
+        {"url": "https://www.sec.gov/Archives/mock.htm", "date": "2025-01-01", "text": "Synthetic filing.", "contaminated": false}
+      ]
+    }
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "system": "Praus",
+  "state": "complete",
+  "dry_run": true,
+  "plan_sha256": "83a16e7c132e12a65a392f4b314739e415cd89c71276279e84e59dfc80bdabe1",
+  "started": "2026-12-14T03:21:26Z",
+  "expected": 1,
+  "answered": 1,
+  "graded": 1,
+  "failures": [],
+  "metrics": {
+    "complete_run_scores": [
+      100
+    ]
+  },
+  "score": 100,
+  "concurrency": 1,
+  "zeroed": [],
+  "item_failures": [],
+  "cost_micro_usd": 0,
+  "held_micro_usd": 0,
+  "search": {
+    "complete": 2,
+    "blocked": 1,
+    "contaminated": 0,
+    "failed": 0
+  }
+}

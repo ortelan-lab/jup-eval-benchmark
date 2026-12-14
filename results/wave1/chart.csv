@@ -1,0 +1,4 @@
+benchmark,system,score,basis,source_url,source_label,retrieved,run_id,state,coverage,date,k,tools
+zerobench,Claude Opus 5.5,61.0,as reported,https://github.com/zerobench/zerobench.github.io/blob/6b44ded674da5444de402828e92531393fb6e302/index.html,"ZeroBench main leaderboard, externally reported pass@5, max with fallback and Python tools",2026-12-13,,,,,,
+zerobench,GPT-6 Astra,58.0,as reported,https://github.com/zerobench/zerobench.github.io/blob/6b44ded674da5444de402828e92531393fb6e302/index.html,"ZeroBench main leaderboard, externally reported pass@5, max with fallback and Python tools",2026-12-13,,,,,,
+zerobench,Claude Fable 5.1,59.0,as reported,https://github.com/zerobench/zerobench.github.io/blob/6b44ded674da5444de402828e92531393fb6e302/index.html,"ZeroBench main leaderboard, externally reported pass@5, max with fallback and Python tools",2026-12-13,,,,,,

@@ -1,0 +1,29 @@
+[
+  {
+    "benchmark": "zerobench",
+    "system": "Claude Opus 5.5",
+    "score": 61.0,
+    "source_url": "https://github.com/zerobench/zerobench.github.io/blob/6b44ded674da5444de402828e92531393fb6e302/index.html",
+    "source_label": "ZeroBench main leaderboard, externally reported pass@5, max with fallback and Python tools",
+    "retrieved": "2026-12-13",
+    "basis": "as reported"
+  },
+  {
+    "benchmark": "zerobench",
+    "system": "GPT-6 Astra",
+    "score": 58.0,
+    "source_url": "https://github.com/zerobench/zerobench.github.io/blob/6b44ded674da5444de402828e92531393fb6e302/index.html",
+    "source_label": "ZeroBench main leaderboard, externally reported pass@5, max with fallback and Python tools",
+    "retrieved": "2026-12-13",
+    "basis": "as reported"
+  },
+  {
+    "benchmark": "zerobench",
+    "system": "Claude Fable 5.1",
+    "score": 59.0,
+    "source_url": "https://github.com/zerobench/zerobench.github.io/blob/6b44ded674da5444de402828e92531393fb6e302/index.html",
+    "source_label": "ZeroBench main leaderboard, externally reported pass@5, max with fallback and Python tools",
+    "retrieved": "2026-12-13",
+    "basis": "as reported"
+  }
+]
