@@ -30,9 +30,9 @@ python3 scripts/replay_results.py
 ```
 
 Keep every created directory. The workflow never overwrites a plan or retries
-a dispatched stage. The exit status for a failed or partial stage is 2.
-After interruption, use the read-only scoring operation on that plan to
-publish coverage. Do not restart the paid stage. Treat unmatched journal
+a dispatched stage. Failed, partial and stopped stages exit with status 2.
+Graceful shutdown publishes coverage automatically. After a hard kill,
+use the original checkout's local scoring command to publish coverage. Do not restart the paid stage. Treat unmatched journal
 reservations as spent until independently reconciled. Save the checkout
 and ignored private directory securely, separately from public artifacts.
 
@@ -49,13 +49,76 @@ the frozen order and written immediately in completion order. Join on
 and processes saved answers in slot order.
 
 A 64-step exhaustion writes `status: failed` and `reason: step_limit`.
-Other item errors also receive a zero grade and the remaining slots continue.
+Other item errors also score zero. Dispatch continues until a stop condition.
 See `scores.json` under `item_failures` and the run README for details.
 The answered count includes failed attempts with a published outcome.
 A refused reservation, ledger failure or unusable grant closes dispatch.
 Already admitted calls finish accounting. Partial runs may have gaps in
 their slot numbers. Keep them as recorded. Use a new plan for new code,
 since existing plans pin the harness hash. Never resume a stopped run.
+
+## Circuit breaker and graceful shutdown
+
+The plan pins both rules. The runner and judge each track slot failures in
+frozen slot order, even if tasks finish out of order. The first rule trips
+on any five adjacent failed slots, regardless of reason. The second trips
+as soon as six slots among 0–9 have the same failure code. A pending slot
+is a gap. A completed answer graded incorrect does not count as a failure.
+Individual tool calls and transport retries do not count as separate slots.
+
+Send Ctrl-C (SIGINT) or SIGTERM to the harness process to stop gracefully.
+Both close admission. Let already dispatched calls finish or time out so
+their receipts can settle. A reservation caught before dispatch releases
+at zero. The stop may take up to the remaining call timeout. SIGKILL
+cannot run this cleanup. For either signal or breaker, expect `stopped`
+in the index and `stop_reason` in the summary. The run README also records
+the reason. The summary reports the triggering slot range or repeated code
+under `breaker` where applicable. Completed ZeroBench slots are graded locally.
+No stopped run is eligible for the comparison chart.
+
+## Reconciling an inactive run
+
+Use the checkout that contains the original shared ledger, receipts and
+private locks. Recovery works across harness revisions, without loading
+a live plan, grant or API key. The default is an offline preview.
+
+```sh
+python3 -m external reconcile --run-id zb-main-20261213c
+```
+
+Match each call ID to the operator's billing records. New reservations
+also record the logical event ID. Retries can share an event ID, so verify
+each attempt separately. The command reads known local receipt costs
+automatically. For missing receipts, put independently verified charges
+in an ignored JSON file. Replace the illustrative values below with actual
+records. A zero requires affirmative proof the attempt was unbilled.
+
+```json
+{
+  "run_id": "zb-main-20261213c",
+  "calls": [
+    {"call_id": "<ID from preview>", "cost_micro_usd": 125000, "reference": "<billing record ID>"}
+  ]
+}
+```
+
+```sh
+python3 -m external reconcile --run-id zb-main-20261213c --evidence private/confirmed.json
+python3 -m external reconcile --run-id zb-main-20261213c --evidence private/confirmed.json --apply
+```
+
+Review `released_micro_usd` and `unresolved_micro_usd` before applying.
+The operator authenticates the evidence. The command validates IDs, amounts
+and consistency, then appends ledger events under both locks. Only a digest
+of the evidence row goes into the ledger. It refuses active runs, conflicts
+and duplicate confirmations. Repeating a successful application is a no-op.
+It never edits original run artifacts, restarts a run or clears a server stop.
+
+With `--apply` and no evidence file, known receipts still settle. Unknown
+attempts close at full exposure with null cost and can be reconciled later.
+Five unverified $6.50 reservations therefore keep $32.50 against the cap.
+The ledger is authoritative for current exposure. Published summaries remain
+snapshots taken at the end of each run.
 
 ## Environment
 

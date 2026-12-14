@@ -92,12 +92,20 @@ with the same logical event and a fresh reservation. Uncertain charges remain he
 Run up to eight slots concurrently with `run --concurrency N` (default 1).
 Keep the schedule fixed and identify results by slot even when calls finish
 out of order. A step limit (`step_limit`), empty response, contaminated
-item or other item error scores zero. Continue with the next slot. Failed
+item or other item error scores zero. Continue with the next slot unless a stop rule applies. Failed
 attempts are published and included in coverage. On a cap, ledger or grant
 failure, stop admitting calls and keep the results of in-flight work.
 Report answered and graded counts separately. A missing grade stays missing. Partial metrics describe
 completed groups only. Never rank incomplete runs. Publish failures, superseded
 runs and synthetic checks as such. Unit tests use temporary directories.
+
+Five consecutive failed slots or six failures sharing one reason code
+among the first ten slots stop dispatch. Evaluate adjacency by slot number.
+Wrong answers alone do not trip the breaker. SIGINT and SIGTERM follow
+the same drain path. Publish these runs as `stopped` with the reason,
+exclude them from ranking and retain all finished slots. For a hard kill,
+follow the [offline reconciliation procedure](../../external/README.md#reconciling-an-inactive-run).
+Only verified costs can release uncertain exposure.
 
 The chart includes every live run and excludes synthetic scores. The three
 comparison rows use the same tool-assisted, maximum-effort with fallback

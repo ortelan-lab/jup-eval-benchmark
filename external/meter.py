@@ -83,19 +83,25 @@ class Meter:
             self.check()
             with ExitStack() as stack:
                 try:
-                    stack.enter_context(throttle(self.private))
+                    stack.enter_context(throttle(self.private, self.check))
+                except Stop:
+                    raise
                 except Exception:
                     self.halt("rate ledger failure")
                     raise Stop(self.stop_reason) from None
                 with self.accounting():
                     self.check()  # Grant or budget may have changed during the wait.
-                    key = self.ledger.reserve(self.plan, actor, amount, slot)
+                    key = self.ledger.reserve(self.plan, actor, amount, slot, event=event)
                 receipt = dict(call_id=key, event=event, slot=slot, actor=actor, attempt=attempt,
                                reserve=amount, utc=stamp(), cost_micro_usd=None, cost_usd=None,
                                prompt_tokens=None, cached_tokens=None, completion_tokens=None,
                                status="unknown")
                 started = time.monotonic()
                 try:
+                    # A signal can arrive while the reservation is being written.
+                    if self.stop_reason:
+                        receipt.update(status="released", cost_micro_usd=0, cost_usd=0)
+                        raise Stop(self.stop_reason)
                     result = send()
                     fatal = ("server cap" if result.get("_budget") else
                              "grant rejected" if result.get("_grant") else

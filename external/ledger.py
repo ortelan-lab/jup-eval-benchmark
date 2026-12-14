@@ -33,6 +33,7 @@ class Ledger:
         self.path = root / "ledger.json"
         self.offset = 0
         self.calls = {}
+        self.reservations = {}
         self.total = Counter()
         self.stopped = False
 
@@ -45,11 +46,18 @@ class Ledger:
             require(key not in self.calls)
             delta = integer(event["reserve"], 1)
             self.calls[key] = event
+            self.reservations[key] = event
         else:
-            require(event["kind"] == "settled" and key in self.calls)
-            prior = self.calls[key]
-            require(prior["kind"] == "reserved")
+            prior = self.reservations[key]
+            last = self.calls[key]
             cost = event["cost_micro_usd"]
+            if event["kind"] == "reconciled":
+                # Only replace a prior maximum-exposure estimate with a
+                # confirmed amount. A known charge is immutable.
+                require(last["kind"] == "settled" and last["cost_micro_usd"] is None
+                        and cost is not None and event["evidence_sha256"])
+            else:
+                require(event["kind"] == "settled" and last["kind"] == "reserved")
             if cost is None:
                 # Settle ambiguous dispatches at maximum exposure. Never label
                 # this as a confirmed charge or make the funds available again.
@@ -73,7 +81,7 @@ class Ledger:
                 self.apply(json.loads(line))
             self.offset = f.tell()
 
-    def reserve(self, plan, actor, amount, slot):
+    def reserve(self, plan, actor, amount, slot, event=None):
         integer(amount, 1)
         bench = plan["benchmark"]
         cap = integer(plan["cap_micro_usd"], 1)
@@ -91,7 +99,7 @@ class Ledger:
             key = uuid.uuid4().hex
             append(self.path, dict(kind="reserved", call_id=key, benchmark=bench,
                                    run_id=plan["run_id"], slot=slot, actor=actor,
-                                   reserve=amount, utc=stamp()))
+                                   reserve=amount, event=event, utc=stamp()))
             return key
 
     def server_stop(self):
@@ -111,12 +119,13 @@ class Ledger:
 
 
 @contextmanager
-def throttle(private):
+def throttle(private, check=lambda: None):
     """Hold one of eight file locks through response. Sliding minute survives restarts."""
     import json
     from .common import save
     private.mkdir(parents=True, exist_ok=True)
     while True:
+        check()
         for n in range(8):
             handle = (private / ("worker%d" % n)).open("a")
             try:
@@ -133,7 +142,8 @@ def throttle(private):
             path = private / "minute.json"
             times = json.loads(path.read_text()) if path.exists() else []
             while len(times) >= 120:
-                time.sleep(max(0, times[0] + 60 - time.time()))
+                check()
+                time.sleep(min(.2, max(0, times[0] + 60 - time.time())))
                 times = [t for t in times if t + 60 > time.time()]
             save(path, times + [time.time()], private=True)
         yield

@@ -9,6 +9,7 @@ from statistics import mean
 from . import chartography, frontier_finance as finance, officeqa, search_gateway, zerobench
 from .common import (PRIVATE, SYSTEM, WAVE, append, check_public, digest,
                      file_hash, records, require, save, scrub, stamp)
+from .control import CircuitBreaker, graceful_signals
 from .ledger import Stop, locked
 from .meter import Meter
 from .plan import MODULES, make
@@ -87,6 +88,17 @@ class Job:
         self.mod = MODULES[p["benchmark"]]
         self.dry = p["dry_run"]
         self.meter = Meter(directory, private, p, self.cfg)
+        self.breaker = CircuitBreaker()
+
+    def record_outcome(self, slot, reason):
+        # Run and judge have independent windows. Failure codes are public
+        # outcome codes. An incorrect answer with no execution error is a success here.
+        if self.meter.stop_reason:
+            return
+        trip = self.breaker.record(slot, reason)
+        if trip:
+            self.meter.halt(trip["reason"])
+            self.state["breaker"] = dict(trip, stage=self.state["stage"])
 
     def persist(self):
         save(self.side, self.state, private=True)
@@ -161,6 +173,7 @@ class Job:
             append(self.dir / "answers.jsonl", dict(slot=slot, item=i, sample=sample, utc=stamp(),
                    plan_sha256=self.plan["sha256"], status=status, reason=reason,
                    answer=scrub(answer), raw_sha256=digest(answer)))
+            self.record_outcome(slot, reason)
 
     def run(self, concurrency=1):
         if not self.dry:
@@ -202,10 +215,12 @@ class Job:
             previous = slot
         return rows
 
-    def judge(self):
+    def judge(self, finalizing=False):
         if not self.dry and self.mod is not zerobench:
             self.official = self.mod.scorer(self.root)
         for row in self.answers():
+            if not finalizing:
+                self.meter.check()
             reason = row.get("reason")
             try:
                 value = self.grade(row, self.data["items"][row["item"]])
@@ -217,6 +232,8 @@ class Job:
                 reason = str(error) if isinstance(error, ItemError) else "grade_error"
             append(self.dir / "grades.jsonl", dict(slot=row["slot"], answer_sha256=digest(row),
                    plan_sha256=self.plan["sha256"], score=value, reason=reason, utc=stamp()))
+            if not finalizing:
+                self.record_outcome(row["slot"], reason)
 
     def stage(self, action, dry, concurrency=1):
         ceiling = min(8, self.plan["concurrency"])
@@ -224,7 +241,7 @@ class Job:
             limits = json.loads(self.cfg["grant"]["payload"])["limits"]
             ceiling = min(ceiling, limits.get("concurrency", ceiling))
         require(type(concurrency) is int and 1 <= concurrency <= ceiling)
-        with locked(self.private / (self.dir.name + ".lock"), wait=False):
+        with locked(self.private / (self.dir.name + ".lock"), wait=False), graceful_signals(self.meter):
             require(self.state == read(self.side), "stale run")
             require(self.dry == dry, "execution mode differs from plan")
             for name, sha in self.state.get("files", {}).items():
@@ -248,6 +265,7 @@ class Job:
                 self.state["concurrency"] = concurrency
                 require(all(not path.stat().st_size for path in self.dir.glob("*.jsonl")),
                         "non-empty run")
+            self.breaker = CircuitBreaker()
             self.state["stage"] = action
             self.state.setdefault("started", stamp())
             self.persist()
@@ -257,13 +275,22 @@ class Job:
                     self.run(concurrency)
                 else:
                     self.judge()
+                if self.meter.stop_reason:
+                    raise Stop(self.meter.stop_reason)
                 self.state["stage"] = "answered" if action == "run" else "graded"
             except (Exception, KeyboardInterrupt) as error:
-                self.state["failures"].append(str(error) if isinstance(error, Stop) else type(error).__name__)
-                partial = isinstance(error, Stop) or (self.dir / "answers.jsonl").stat().st_size
-                self.state["stage"] = "partial" if partial else "failed"
-                if action == "run" and partial and self.mod is zerobench:
-                    self.judge()  # No further calls. Keep deterministic coverage at the stop.
+                reason = str(error) if isinstance(error, Stop) else type(error).__name__
+                if isinstance(error, KeyboardInterrupt):
+                    reason = "SIGINT"
+                self.state["failures"].append(reason)
+                if self.state.get("breaker") or reason in ("SIGINT", "SIGTERM"):
+                    self.state.update(stage="stopped", stop_reason=reason)
+                elif isinstance(error, Stop) or (self.dir / "answers.jsonl").stat().st_size:
+                    self.state["stage"] = "partial"
+                else:
+                    self.state["stage"] = "failed"
+                if action == "run" and self.mod is zerobench:
+                    self.judge(finalizing=True)  # Local scoring only, no dispatch.
             finally:
                 self.state["files"] = {p.name: file_hash(p) for p in self.dir.glob("*.jsonl")}
                 self.persist()
@@ -312,6 +339,10 @@ class Job:
                       item_failures=[dict(slot=k, reason=v) for k, v in sorted(item_failures.items())],
                       cost_micro_usd=sum(r["cost_micro_usd"] or 0 for r in receipts),
                       held_micro_usd=sum(r["reserve"] for r in receipts if r["cost_micro_usd"] is None))
+        if stage == "stopped":
+            result["stop_reason"] = self.state["stop_reason"]
+            if "breaker" in self.state:
+                result["breaker"] = self.state["breaker"]
         if self.mod is finance:
             queries = records(self.dir / "queries.jsonl")
             result["search"] = {status: sum(q["status"] == status for q in queries)

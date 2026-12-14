@@ -8,6 +8,7 @@ from urllib.parse import urlsplit
 
 from . import chartography, frontier_finance, gdp_pdf, officeqa, zerobench
 from .common import SYSTEM, digest, file_hash, integer, require, stamp
+from .control import CONSECUTIVE, MAJORITY, WINDOW
 from .ledger import ACTIVE, CAPS, GLOBAL, SERVER
 from .praus_client import BASE, LIMIT, OUTPUT, TIMEOUT
 from .meter import reserve
@@ -130,6 +131,7 @@ def make(bench, run_id, cfg, bundle=None, created=None, cap=None):
                 tools=mod.TOOLS, mode="frontier", effort="max", endpoint_sha256=digest(BASE),
                 body_bytes=LIMIT, output_tokens=OUTPUT, timeout=TIMEOUT, concurrency=8,
                 requests_per_minute=120, transport_retries=1, steps=64,
+                circuit_breaker=dict(consecutive=CONSECUTIVE, first_slots=WINDOW, same_reason=MAJORITY),
                 cap_micro_usd=limit, global_micro_usd=GLOBAL, server_micro_usd=SERVER,
                 projection_micro_usd=projection(bench), rates=cfg.get("rates"),
                 reserve_micro_usd=cfg.get("praus_reserve", 1))

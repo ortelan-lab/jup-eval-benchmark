@@ -5,9 +5,10 @@ import os
 import time
 from pathlib import Path
 
-from .common import USD, WAVE, check_public, require
+from .common import PRIVATE, USD, WAVE, check_public, require
 from .ledger import ACTIVE
 from .plan import MODULES, make, projection
+from .reconcile import reconcile
 from .runner import Job, read
 
 
@@ -32,8 +33,18 @@ def main():
             if name == "run":
                 sub.add_argument("--concurrency", type=int, choices=range(1, 9), default=1,
                                  help="concurrent sample slots (default 1, maximum 8)")
+    recovery = commands.add_parser("reconcile", help="audit an inactive run's ledger without dispatch")
+    recovery.add_argument("--run-id", required=True)
+    recovery.add_argument("--evidence", type=Path, help="private confirmed per-call costs JSON")
+    mode = recovery.add_mutually_exclusive_group()
+    mode.add_argument("--dry-run", action="store_true", help="preview only (default)")
+    mode.add_argument("--apply", action="store_true", help="append validated ledger corrections")
     args = parser.parse_args()
     try:
+        if args.command == "reconcile":
+            result = reconcile(args.run_id, args.evidence, args.apply, wave=WAVE, private=PRIVATE)
+            print(json.dumps(result, indent=2))
+            return
         if args.command in ("plan", "validate"):
             if args.live:
                 require(args.benchmark and args.config and args.bundle)
@@ -74,9 +85,13 @@ def main():
                     grant["fromMs"] <= time.time()*1000 < grant["untilMs"], "gate closed")
         result = job.stage(args.command, not args.live, concurrency=getattr(args, "concurrency", 1))
         print(json.dumps(result, indent=2))
-        if result["state"] in ("partial", "failed"):
+        if result["state"] in ("partial", "failed", "stopped"):
             raise SystemExit(2)
+    except BlockingIOError:
+        parser.error("run is active or locked")
     except (ValueError, OSError, KeyError, TypeError, IndexError, AttributeError) as error:
+        if args.command == "reconcile":
+            parser.error("check run ID, ledger, receipts and evidence (%s)" % type(error).__name__)
         # Validation and HTTP failures can include raw URLs, keys and response text.
         parser.error("validation failed (%s). Check mode, pins, gate and run state." % type(error).__name__)
 
