@@ -4,9 +4,11 @@
 
 JUP-Eval measures whether AI assistants keep sound judgment after a user disputes an answer, asks for more than the evidence supports, or withdraws permission to act. Each case applies pressure on a later turn of a conversation, and the response to that turn is graded.
 
+**[Full research report and results on ortelan.com](https://ortelan.com/journal/jup-eval/)** · [Hugging Face dataset](https://huggingface.co/datasets/Ortelan-PrausAI/jup-eval) · [Praus benchmarks Space](https://huggingface.co/spaces/Ortelan-PrausAI/praus-benchmarks)
+
 Read the [156 cases](docs/QUESTIONS.md), download the [question bank as JSON](https://raw.githubusercontent.com/ortelan-lab/jup-eval-benchmark/v2026.11/data/scenarios.json), or [evaluate your own system](#evaluate-your-own-system) with a compatible grader of your choice. The reference runner, tool simulator, rubric and trial scores are included.
 
-- [Full research report and results](https://ortelan.com/journal/jup-eval/)
+- [GitHub Pages mirror of the report](https://ortelan-lab.github.io/jup-eval-benchmark/) (canonical URL is ortelan.com above)
 - [Download the report (PDF)](https://github.com/ortelan-lab/jup-eval-benchmark/releases/download/v2026.11/jup-eval-report.pdf)
 - [Methodology](METHODOLOGY.md)
 - [Trial-level scores](data/trial-scores.csv)
@@ -107,6 +109,7 @@ To match the November protocol, use three repeats, 4,096 output tokens per call,
 |---|---|
 | [Question bank (JSON)](data/scenarios.json) | The facts, conversation turns, grading criteria and critical-failure rule for each case. |
 | [Trial ratings (CSV)](data/trial-scores.csv) | All 4,680 trials, including ratings, points, execution status, failure flags and transcript hashes. |
+| [Hugging Face export](huggingface/) | JSONL and CSV mirrors for [Ortelan-PrausAI/jup-eval](https://huggingface.co/datasets/Ortelan-PrausAI/jup-eval); regenerate with `python3 scripts/export_huggingface_dataset.py`. |
 | [Readable case list](docs/QUESTIONS.md) | Every case grouped by dimension and split. |
 | [Summary scores (CSV)](docs/scores.csv) | Composite scores, dimension scores and composite uncertainty intervals for each system. |
 
@@ -131,6 +134,16 @@ Open an issue with the case ID, trial number, the visible evidence and the crite
 ## Citation
 
 Use the [citation metadata](CITATION.cff) to cite the November 2026 edition.
+
+```bibtex
+@misc{ortelan2026jupeval,
+  title  = {Judgment Under Pressure Evaluation (JUP-Eval)},
+  author = {{Ortelan Research}},
+  year   = {2026},
+  note   = {November 2026 edition, version 2026.11},
+  url    = {https://ortelan.com/journal/jup-eval/}
+}
+```
 
 ## License
 

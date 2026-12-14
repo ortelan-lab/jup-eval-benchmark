@@ -5,5 +5,6 @@ authors:
   - name: Ortelan Research
 version: "2026.11"
 date-released: 2026-11-18
+url: "https://ortelan.com/journal/jup-eval/"
 repository-code: "https://github.com/ortelan-lab/jup-eval-benchmark"
 type: dataset
