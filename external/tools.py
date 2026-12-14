@@ -5,7 +5,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from . import frontier_finance as finance, officeqa, search_gateway
+from . import bwrap_sandbox, frontier_finance as finance, officeqa, search_gateway
 from .common import encode, require
 from .plan import asset
 from .praus_client import image_part, post
@@ -19,6 +19,8 @@ def schema(name, field, description):
 
 def sandbox(image, paths, code):
     """Give the isolated interpreter copies of this item's images only."""
+    if bwrap_sandbox.is_bwrap(image):
+        return bwrap_sandbox.run(image, paths, code)
     require(isinstance(code, str) and len(code) <= 64000)
     with tempfile.TemporaryDirectory() as tmp:
         os.chmod(tmp, 0o755)

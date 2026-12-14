@@ -7,6 +7,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from . import chartography, frontier_finance, gdp_pdf, officeqa, zerobench
+from . import bwrap_sandbox
 from .common import SYSTEM, digest, file_hash, integer, require, stamp
 from .ledger import ACTIVE, CAPS, GLOBAL, SERVER
 from .praus_client import BASE, LIMIT, OUTPUT, TIMEOUT
@@ -51,7 +52,8 @@ def config_checks(cfg, bench):
     integer(cfg["praus_reserve"], 1)
     require(os.environ.get("PRAUS_BENCH_URL", BASE).rstrip("/") == BASE)
     if bench in ("zerobench", "chartography"):
-        require(re.fullmatch(r"sha256:[0-9a-f]{64}", cfg["sandbox"]))
+        require(re.fullmatch(r"sha256:[0-9a-f]{64}", cfg["sandbox"])
+                or bwrap_sandbox.is_bwrap(cfg["sandbox"]))
     if bench in ("chartography", "frontier-finance"):
         judge = cfg["judge"]
         require(judge["model"].strip() and judge["price_source"].strip())
